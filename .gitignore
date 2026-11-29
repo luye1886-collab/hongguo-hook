@@ -12,3 +12,6 @@ hongguo-hook/toolchain/*.jar
 
 # 其它临时日志
 *.log
+
+# 签名密钥不入库（文件保留在磁盘与设备备份）
+hongguo-hook/keystore/*.keystore
