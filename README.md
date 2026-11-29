@@ -94,17 +94,13 @@ VERSION_CODE=21 VERSION_NAME=2.9 ./build_apk.sh
 
 ---
 
-## 6. 保留版本（artifacts/）
+## 6. 版本
 
-| 版本 | 定位 | 说明 |
-|---|---|---|
-| `hongguo-hook-v2.5-baseline.apk` | 回滚锚点 | 治理前基线，签名与后续一致 |
-| `hongguo-hook-v2.7a-phaseA.apk` | 功能最稳 | 配置写入修复；读取回退默认全开，实测生效 |
-| `hongguo-hook-v2.9-ui.apk` | 最新 | 新图标 + 新界面；配置走 Provider 方案 |
+仓库只保留**最终成品**：`hongguo-hook/artifacts/红果净化.apk`
 
-其余中间版本与逐阶段报告见 `docs/` 与提交历史。
-
----
+- 应用名：**红果净化**（不带版本后缀）
+- versionCode 25 / versionName 1.0（仅用于升级覆盖，界面不展示）
+- 历史版本与中间产物已清理；需要追溯可查提交历史
 
 ## 7. 文档索引
 

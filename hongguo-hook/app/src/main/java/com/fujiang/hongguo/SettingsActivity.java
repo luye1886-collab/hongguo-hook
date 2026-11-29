@@ -130,7 +130,7 @@ public class SettingsActivity extends Activity {
         texts.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("v" + versionName() + " · com.phoenix.read");
+        sub.setText("目标：com.phoenix.read");
         sub.setTextSize(12);
         sub.setTextColor(Color.parseColor("#FFE3DA"));
         sub.setPadding(0, dp(3), 0, 0);
@@ -357,14 +357,6 @@ public class SettingsActivity extends Activity {
             sb.append(it[0]).append('=').append(Boolean.TRUE.equals(current.get(it[0])));
         }
         return sb.toString();
-    }
-
-    private String versionName() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            return "?";
-        }
     }
 
     private int dp(float v) {
