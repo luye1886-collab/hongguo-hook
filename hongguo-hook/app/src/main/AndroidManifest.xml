@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        Android 11+ 包可见性：Provider 内需要用 getPackagesForUid() 把调用方 UID 映射回包名，
+        若不声明 queries，可能因包可见性过滤而拿不到 com.phoenix.read，导致合法调用被误拒。
+    -->
+    <queries>
+        <package android:name="com.phoenix.read" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:label="红果净化"
