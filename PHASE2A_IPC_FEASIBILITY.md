@@ -121,20 +121,81 @@ sha256: 77cb0ab7bb2adf2a4063a1a2c8eed407565d717778f4c2ba0b5571dfd37ce0ee
 | `BIND_CALLBACK` | **不会出现** `onServiceConnected` |
 | Service 侧 | 无 `SERVICE_ON_BIND` 日志（进程根本不会被拉起） |
 
-## 五、实际结果
+## 五、实际结果（设备实测）
 
-| 状态 | 说明 |
-|---|---|
-| **待执行** | 需要用户安装测试 APK 并在 LSPosed 中启用（安装被设备策略禁止，我无法代装） |
+测试包 `com.fujiang.ipctest` 已安装并在 LSPosed 中启用（作用域 com.phoenix.read），红果重启后日志：
 
-> 拿到日志后本表会补上实测值，并给出最终结论（可行 / 不可行 / 证据不足）。
+```
+IPCTEST ==== TEST START process=com.phoenix.read callerUid=10420 callerPkg(by uid)=com.phoenix.read ====
+IPCTEST VISIBILITY: VISIBLE pkg=com.fujiang.ipctest elapsed=0ms
+IPCTEST BIND_RESULT returned=false elapsed=2ms
+IPCTEST ==== TEST END ====
+```
+（`:push` 进程同样：VISIBLE / returned=false / 24ms）
+
+### 5.1 关键意外：红果**能看见**测试包
+
+`getPackageInfo("com.fujiang.ipctest")` **成功**，说明包可见性对本机红果**不构成障碍**。
+原因已查明：红果的清单声明了
+
+```xml
+<uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+```
+（在 `hg_base.apk` 二进制清单中实测存在）
+→ 红果对**所有**应用可见，`<queries>` 限制不适用。
+
+### 5.2 bindService 返回 false 的可能原因（未定论）
+
+- 可见性排除：`VISIBILITY: VISIBLE`；
+- 更可能是**目标包处于 stopped / 从未启动状态**：测试包没有任何 launcher Activity，安装后从未被启动；
+- Service 侧日志 `SERVICE_ON_BIND` **0 条** —— 服务进程根本没被拉起，与"包不可用"一致。
+
+### 5.3 附带发现（比 Service 结论更重要）：Provider 其实是通的
+
+同一时段对**正式模块**（v2.8c）的配置读取实测：
+
+| 时间 | 进程 | 结果 |
+|---|---|---|
+| 02:1x | com.phoenix.read | `PROVIDER_REJECTED cursor=null`（此时模块 App 未运行） |
+| 03:07 | com.phoenix.read | **`PROVIDER_SUCCESS elapsed=4ms len=138`**（先启动过模块 App） |
+
+随后按实测配置（master=true / vip=true / tab=true）重启红果：
+
+```
+CONFIG: process=com.phoenix.read source=provider result=PROVIDER_SUCCESS elapsed=4ms hookAllowed=true
+CONFIG_STATE: process=com.phoenix.read master=true tab=true vip=true
+```
+界面验证（截图）：
+- 「我的」页 **VIP 标识恢复**（账号真实会员已过期 → 属模块效果）
+- 底部栏只剩「首页 / 剧场 / 我的」，**商城隐藏生效**
+
+→ **Provider 方案本身可行**；v2.8b / v2.8c 的失败根因是
+**模块 App 处于 stopped（未启动/被强停）状态时，`ContentResolver.query` 直接返回 null**，
+与包可见性、800ms 超时、UID 校验**都无关**。
 
 ---
 
-## 六、当前结论
+## 六、最终结论
 
-**文档级：不可行。**
-官方明确写了显式服务交互受包可见性限制，且不存在适用于"第三方 App 反向绑定外部 Service"的例外；
-红果无法添加 `<queries>`，因此 Service 方案与 Provider 方案遇到的是**同一个平台级限制**。
+| 问题 | 结论 |
+|---|---|
+| 1. 红果能否通过显式 Component 绑定模块 Service？ | **证据不足**：实测 `bindService` 返回 false，但可见性已被证明不是障碍，最可能是目标包 stopped；本机无法在"目标包已启动"条件下重测（测试包无 launcher） |
+| 2. Android 11+ 可见性是否阻止？ | **不会**：红果持有 `QUERY_ALL_PACKAGES`，实测 `getPackageInfo` 可见 |
+| 3. Android 16 + KernelSU + LSPosed 实测表现 | 显式 bind 返回 false、无回调、服务未被拉起；同时证明 Provider 在模块 App 运行后可用 |
+| 是否需要改造为 Service 方案？ | **不需要**：Provider 已实测 SUCCESS 并完成端到端验证 |
+| Provider 方案遗留条件 | 模块 App 必须"启动过一次且未被强停"，否则查询返回 null → fail-closed（安全但无功能） |
 
-设备实测用于确认"失败形态"（返回 false 还是抛异常），不改变可行性结论。
+### 6.1 建议（待你批准，包含在后续小阶段）
+
+1. **保留 Provider**，不引入 Service；
+2. 文档与 UI 增加提示：**安装/升级后请打开一次模块 App**（否则红果侧配置读不到，全部 Hook 关闭）；
+3. 可选增强：配置读取失败时用 `Log.w` 已能定位；后续可在模块 App 加"最近一次被查询时间"用于自检。
+4. 测试包 `com.fujiang.ipctest` 使命结束，建议在 LSPosed 中关闭其作用域或直接卸载。
+
+---
+
+## 七、边界声明
+
+- 未修改正式工程；未构建 v2.8d；未删除 Provider；未改任何 Hook；
+- 测试包与正式模块包名不同，所有结论均标注了调用方真实身份（红果进程 / uid 10420）；
+- 「bind 失败原因」按证据不足处理，**没有**把测试包的失败冒充成"红果自身代码的失败"。
