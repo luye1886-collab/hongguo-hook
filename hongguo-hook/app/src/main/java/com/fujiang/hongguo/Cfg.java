@@ -1,8 +1,10 @@
 package com.fujiang.hongguo;
 
+import android.app.Application;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.SystemClock;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -13,16 +15,17 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 目标进程侧的配置读取（阶段B）。
+ * 目标进程侧配置读取（v2.8c 诊断版）。
  *
- * 与阶段A 之前的本质区别：
- *   旧：new XSharedPreferences(...) 直接读模块私有 prefs（跨 uid 不可读 → 永远拿到默认值 true）
- *   新：通过 ConfigProvider（只读）拿 JSON，解析后使用；任何失败一律 fail-closed
+ * 本版只做诊断，不改行为：
+ *   - 关键日志统一用 Log.w（不受配置项 log 控制，配置失败时也必须打出来）
+ *   - 结果分类：PROVIDER_SUCCESS / PROVIDER_TIMEOUT / PROVIDER_EMPTY /
+ *              PROVIDER_REJECTED / PROVIDER_EXCEPTION / CONFIG_PARSE_ERROR
+ *   - 统一行格式：CONFIG: process=... source=... result=... elapsed=... hookAllowed=...
+ *   - 不打印配置内容（只打印是否成功、耗时、异常类型）
+ *   - 超时保持 800ms；超时后取消任务，避免迟到回调
  *
- * fail-closed 语义：
- *   - 未成功加载过配置 → 所有键返回 false
- *   - Provider 超时 / 返回空 / JSON 损坏 / 权限拒绝 → 所有键 false
- *   - 不存在任何 "默认 true" 的回退路径
+ * fail-closed 语义不变：任何非 SUCCESS 都返回 false，调用方不得安装任何 Hook。
  */
 public final class Cfg {
 
@@ -36,13 +39,24 @@ public final class Cfg {
     public static final String K_LABEL = "ad_label";
     public static final String K_LOG = "log";
 
-    /** 读取超时（毫秒）：Provider 冷启动也在这个预算内，超时即 fail-closed */
+    /** 读取超时（毫秒）——v2.8c 保持 800ms 不变 */
     private static final long TIMEOUT_MS = 800;
+
+    /** 诊断结果码 */
+    public static final String R_SUCCESS = "PROVIDER_SUCCESS";
+    public static final String R_TIMEOUT = "PROVIDER_TIMEOUT";
+    public static final String R_EMPTY = "PROVIDER_EMPTY";
+    public static final String R_REJECTED = "PROVIDER_REJECTED";
+    public static final String R_EXCEPTION = "PROVIDER_EXCEPTION";
+    public static final String R_PARSE_ERROR = "CONFIG_PARSE_ERROR";
+    public static final String R_NOT_STARTED = "NOT_STARTED";
 
     private static final Map<String, Boolean> VALS = new LinkedHashMap<>();
     private static volatile boolean loaded = false;
     private static volatile String source = "unavailable";
-    private static volatile String detail = "";
+    private static volatile String lastResult = R_NOT_STARTED;
+    private static volatile long lastElapsed = -1;
+    private static volatile String lastDetail = "";
 
     private static final ExecutorService IO =
             Executors.newSingleThreadExecutor(r -> {
@@ -53,64 +67,134 @@ public final class Cfg {
 
     private Cfg() {}
 
-    /* ---------------- 加载 ---------------- */
+    /* ---------------- 加载（带诊断） ---------------- */
 
-    /**
-     * 读取配置。返回 true 表示成功从 Provider 拿到并解析；false 表示 fail-closed。
-     * 调用方（MainHook）必须在安装任何 Hook 之前调用。
-     */
     public static boolean load(Context ctx) {
-        reset("unavailable", "未开始");
-        if (ctx == null) {
-            reset("unavailable", "context=null");
-            return false;
-        }
-
-        final Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        String json;
-        try {
-            Future<String> f = IO.submit(new Callable<String>() {
-                @Override
-                public String call() {
-                    return queryProvider(app);
-                }
-            });
-            json = f.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.TimeoutException te) {
-            reset("timeout", "provider 超时 " + TIMEOUT_MS + "ms");
-            return false;
-        } catch (Throwable t) {
-            reset("error", String.valueOf(t));
-            return false;
-        }
-
-        if (json == null || json.trim().isEmpty()) {
-            reset("unavailable", "provider 返回空");
-            return false;
-        }
-
-        Map<String, Boolean> parsed;
-        try {
-            parsed = ConfigStore.parse(json);
-        } catch (Throwable t) {
-            reset("error", "JSON 解析失败:" + t);
-            return false;
-        }
-
-        VALS.clear();
-        VALS.putAll(parsed);
-        loaded = true;
-        source = "provider";
-        detail = "len=" + json.length();
-        return true;
+        return load(ctx, safeProcessName());
     }
 
-    private static void reset(String src, String why) {
+    public static boolean load(Context ctx, String procName) {
+        long t0 = SystemClock.elapsedRealtime();
+        String result;
+        String src;
+        String detail = "";
+        boolean allowed = false;
+        String json = null;
+
+        reset("unavailable", R_NOT_STARTED, "");
+
+        if (ctx == null) {
+            src = "unavailable";
+            result = R_REJECTED;
+            detail = "context=null";
+        } else {
+            final Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+            Future<String> f = null;
+            try {
+                f = IO.submit(new Callable<String>() {
+                    @Override
+                    public String call() {
+                        return queryProvider(app);
+                    }
+                });
+                json = f.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                src = "provider";
+                if (json == null) {
+                    // Cursor 为 null：Provider 判定未授权 / provider 不存在 / 查询返回 null
+                    result = R_REJECTED;
+                    detail = "cursor=null";
+                } else if (json.trim().isEmpty()) {
+                    result = R_EMPTY;
+                    detail = "body=empty";
+                } else {
+                    result = R_SUCCESS;
+                    detail = "len=" + json.length();
+                }
+            } catch (java.util.concurrent.TimeoutException te) {
+                if (f != null) f.cancel(true);   // 取消，避免迟到任务
+                src = "timeout";
+                result = R_TIMEOUT;
+                detail = "timeout=" + TIMEOUT_MS + "ms";
+            } catch (java.lang.InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                src = "error";
+                result = R_EXCEPTION;
+                detail = "interrupted";
+            } catch (Throwable t) {
+                src = "error";
+                result = R_EXCEPTION;
+                Throwable cause = (t.getCause() != null) ? t.getCause() : t;
+                detail = cause.getClass().getSimpleName() + ":" + brief(cause.getMessage());
+            }
+        }
+
+        // 解析 JSON（仅在拿到内容时）
+        if (R_SUCCESS.equals(result) && json != null) {
+            try {
+                Map<String, Boolean> parsed = ConfigStore.parse(json);
+                VALS.clear();
+                VALS.putAll(parsed);
+                loaded = true;
+                allowed = true;
+            } catch (Throwable t) {
+                src = "error";
+                result = R_PARSE_ERROR;
+                detail = t.getClass().getSimpleName() + ":" + brief(t.getMessage());
+                loaded = false;
+                allowed = false;
+            }
+        } else {
+            allowed = false;
+        }
+
+        long elapsed = SystemClock.elapsedRealtime() - t0;
+        source = src;
+        lastResult = result;
+        lastElapsed = elapsed;
+        lastDetail = detail;
+        if (!allowed) {
+            VALS.clear();
+            for (String k : ConfigStore.KEYS) VALS.put(k, Boolean.FALSE);
+        }
+
+        // 统一诊断行：Log.w 不受 log 开关控制，配置失败时也一定输出
+        Log.w("CONFIG: process=" + procName
+                + " source=" + source
+                + " result=" + lastResult
+                + " elapsed=" + elapsed + "ms"
+                + " hookAllowed=" + allowed
+                + (detail.isEmpty() ? "" : " detail=" + detail));
+
+        // 附加一行：读取成功后顺便报告 master，便于确认"读到了但开关是关的"
+        if (allowed) {
+            Log.w("CONFIG_STATE: process=" + procName + " master=" + get(K_MASTER)
+                    + " tab=" + get(K_TAB) + " vip=" + get(K_VIP));
+        }
+        return allowed;
+    }
+
+    private static void reset(String src, String result, String detail) {
         VALS.clear();
         for (String k : ConfigStore.KEYS) VALS.put(k, Boolean.FALSE);
         loaded = false;
         source = src;
-        detail = why;
+        lastResult = result;
+        lastDetail = detail;
+    }
+
+    private static String safeProcessName() {
+        try {
+            String p = Application.getProcessName();
+            return p == null ? "unknown" : p;
+        } catch (Throwable t) {
+            return "unknown";
+        }
+    }
+
+    private static String brief(String s) {
+        if (s == null) return "";
+        s = s.replace('\n', ' ');
+        return s.length() > 120 ? s.substring(0, 120) + "…" : s;
     }
 
     private static String queryProvider(Context ctx) {
@@ -119,14 +203,12 @@ public final class Cfg {
             Uri uri = Uri.parse("content://" + ConfigProvider.AUTHORITY + "/config");
             c = ctx.getContentResolver().query(uri, new String[]{ConfigProvider.COL_JSON},
                     null, null, null);
-            if (c == null) return null;
-            if (!c.moveToFirst()) return null;
+            if (c == null) return null;                 // → PROVIDER_REJECTED
+            if (!c.moveToFirst()) return "";            // → PROVIDER_EMPTY
             int idx = c.getColumnIndex(ConfigProvider.COL_JSON);
-            if (idx < 0) return null;
-            return c.getString(idx);
-        } catch (Throwable t) {
-            detail = "query 异常:" + t;
-            return null;
+            if (idx < 0) return "";
+            String v = c.getString(idx);
+            return (v == null) ? "" : v;                // "" → PROVIDER_EMPTY
         } finally {
             if (c != null) {
                 try {
@@ -155,21 +237,24 @@ public final class Cfg {
     public static boolean adLabel() { return get(K_LABEL); }
     public static boolean log() { return get(K_LOG); }
 
-    /* ---------------- 状态（用于日志取证） ---------------- */
+    /* ---------------- 状态 ---------------- */
 
     public static boolean isLoaded() { return loaded; }
 
     public static String source() { return source; }
 
-    public static String detail() { return detail; }
+    public static String lastResult() { return lastResult; }
 
-    /** 一行式状态，便于三进程日志对比 */
+    public static long lastElapsed() { return lastElapsed; }
+
+    public static String lastDetail() { return lastDetail; }
+
     public static String statusLine() {
-        return "source=" + source + " loaded=" + loaded
-                + (detail.isEmpty() ? "" : " (" + detail + ")");
+        return "source=" + source + " result=" + lastResult
+                + " elapsed=" + lastElapsed + "ms loaded=" + loaded
+                + (lastDetail.isEmpty() ? "" : " detail=" + lastDetail);
     }
 
-    /** 全部键的当前值（仅用于日志） */
     public static String valuesLine() {
         StringBuilder sb = new StringBuilder();
         for (String k : ConfigStore.KEYS) {

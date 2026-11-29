@@ -96,12 +96,20 @@ public class MainHook implements IXposedHookLoadPackage {
 
         boolean ok;
         try {
-            ok = Cfg.load(ctx);
+            ok = Cfg.load(ctx, proc);
         } catch (Throwable t) {
             Log.e("读取配置抛异常", t);
             ok = false;
         }
 
+        // v2.8c：诊断行不受 log 开关控制（Log.w 恒输出）
+        Log.w("MAINHOOK: process=" + proc
+                + " result=" + Cfg.lastResult()
+                + " elapsed=" + Cfg.lastElapsed() + "ms"
+                + " hookAllowed=" + ok
+                + " detail=" + Cfg.lastDetail());
+
+        // 详细值仅在配置可读时输出（Log.i 仍受 log 开关控制）
         Log.i("配置读取结果: " + Cfg.statusLine() + " | 进程=" + proc);
         Log.i("配置值: " + Cfg.valuesLine() + " | 进程=" + proc);
 
@@ -111,7 +119,7 @@ public class MainHook implements IXposedHookLoadPackage {
             return;
         }
         if (!Cfg.master()) {
-            Log.i("总开关关闭（master=false）：本进程不安装任何 Hook | 进程=" + proc);
+            Log.w("总开关关闭（master=false）：本进程不安装任何 Hook | 进程=" + proc);
             return;
         }
 
