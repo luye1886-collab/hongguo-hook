@@ -55,8 +55,8 @@ public class SettingsActivity extends Activity {
             {Cfg.K_TAB,    "底部 Tab 净化", "core"},
             {Cfg.K_AD,     "播放器广告组", "ad"},
             {Cfg.K_SPLASH, "开屏广告组", "ad"},
-            {Cfg.K_LABEL,  "广告角标折叠（实验）", "ad"},
-            {Cfg.K_SDK,    "广告 SDK 兜底（实验）", "ad"},
+            {Cfg.K_LABEL,  "广告角标折叠", "ad"},
+            {Cfg.K_SDK,    "广告 SDK 兜底", "ad"},
             {Cfg.K_LOG,    "详细日志", "debug"},
     };
 
