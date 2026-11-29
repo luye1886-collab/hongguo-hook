@@ -94,6 +94,7 @@ public final class VipHooks {
         hookVipBannerData(cl);
         hookNetProbe(cl);
         hookKmpJson(cl);
+        hookAllWebUrls(cl);
 
         Class<?> pim = find(cl, "com.dragon.read.user.model.PrivilegeInfoModel");
         if (pim != null) {
@@ -446,6 +447,23 @@ public final class VipHooks {
         } catch (Throwable ignored) {
         }
         Log.i("✓ KMP JSON 探针已挂（" + n + " 个方法）");
+    }
+
+    private static int sWebCount = 0;
+
+    /** WebView 全量 URL：如果会员页是 H5，这里一定会看到 */
+    private static void hookAllWebUrls(ClassLoader cl) {
+        try {
+            XposedBridge.hookAllMethods(android.webkit.WebView.class, "loadUrl", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam p) {
+                    if (sWebCount++ > 40) return;
+                    Object a0 = p.args != null && p.args.length > 0 ? p.args[0] : null;
+                    if (a0 != null) Log.i("WebView URL: " + a0);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void setField(Object obj, String name, Object value) {
