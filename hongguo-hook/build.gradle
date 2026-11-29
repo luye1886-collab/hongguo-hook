@@ -1,0 +1,19 @@
+// 根构建脚本
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.2'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        // Xposed API（经典 API，LSPosed 完整兼容）
+        maven { url 'https://api.xposed.info/' }
+    }
+}

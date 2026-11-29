@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# 极简 gh 替代品：只用 curl 打 api.github.com，token 从 /root/.dsh/github_token 读
+# 用法:
+#   gh whoami
+#   gh api /user
+#   gh api /user/repos?per_page=5
+#   gh api -X POST /user/repos -d '{"name":"test","private":true}'
+#   gh clone <owner/repo> [目标目录]
+#   gh raw <owner/repo>/<branch>/<path>   # raw.githubusercontent 不通时走 contents API
+set -o pipefail
+TOK_FILE="${GH_TOKEN_FILE:-/root/.dsh/github_token}"
+TOKEN="${GITHUB_TOKEN:-$(cat "$TOK_FILE" 2>/dev/null)}"
+API="https://api.github.com"
+
+die() { echo "[-] $*" >&2; exit 1; }
+
+need_token() {
+  [ -n "$TOKEN" ] || die "没有 token：把 token 写入 $TOK_FILE（chmod 600）或导出 GITHUB_TOKEN"
+}
+
+cmd="${1:-}"; shift || true
+
+case "$cmd" in
+  whoami)
+    need_token
+    curl -s -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$API/user" \
+      | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log((j.login||"?")+"  ("+(j.name||"")+")  repos="+j.public_repos+"  mail="+(j.email||"-"))}catch(e){console.log(s.slice(0,300))}})'
+    ;;
+  api)
+    need_token
+    method="GET"; data=""
+    if [ "$1" = "-X" ]; then method="$2"; shift 2; fi
+    path="$1"; shift || true
+    if [ "$1" = "-d" ]; then data="$2"; fi
+    case "$path" in http*) url="$path";; *) url="$API$path";; esac
+    if [ -n "$data" ]; then
+      curl -s -X "$method" -H "Authorization: Bearer $TOKEN" \
+        -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
+        -d "$data" "$url"
+    else
+      curl -s -X "$method" -H "Authorization: Bearer $TOKEN" \
+        -H "Accept: application/vnd.github+json" "$url"
+    fi
+    ;;
+  clone)
+    repo="$1"; dir="${2:-$(basename "$repo" .git)}"
+    [ -n "$repo" ] || die "用法: gh clone owner/repo [dir]"
+    need_token
+    git clone "https://x-access-token:$TOKEN@github.com/$repo.git" "$dir"
+    # 清掉 URL 里带的 token，防止泄漏到 .git/config
+    git -C "$dir" remote set-url origin "https://github.com/$repo.git"
+    ;;
+  raw)
+    need_token
+    spec="$1"   # owner/repo/branch/path...
+    owner=$(echo "$spec" | cut -d/ -f1)
+    repo=$(echo "$spec" | cut -d/ -f2)
+    rest=$(echo "$spec" | cut -d/ -f3-)
+    curl -s -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github.raw" \
+      "$API/repos/$owner/$repo/contents/$rest"
+    ;;
+  *)
+    cat <<EOF
+用法:
+  gh whoami
+  gh api /user
+  gh api -X POST /user/repos -d '{"name":"x","private":true}'
+  gh clone owner/repo [dir]
+  gh raw owner/repo/branch/path
+token 文件: $TOK_FILE
+EOF
+    ;;
+esac

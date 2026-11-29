@@ -1,0 +1,14 @@
+# 构建中间产物（每次构建可重新生成）
+hongguo-hook/build/
+**/__pycache__/
+*.pyc
+
+# 相册站测试数据与运行日志
+album-phish/uploads/*
+album-phish/*.log
+
+# 工具链大文件（用 toolchain/MANIFEST.txt + fetch 脚本还原，不入库）
+hongguo-hook/toolchain/*.jar
+
+# 其它临时日志
+*.log

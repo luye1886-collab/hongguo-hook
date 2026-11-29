@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:label="红果净化"
+        android:supportsRtl="true">
+
+        <!-- ===== Xposed 模块声明（LSPosed 靠这三条认出这是个模块） ===== -->
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="红果免费短剧：去广告 + 会员/锁集本地放行（本地测试用）" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+        <!-- 让被 hook 的进程能用 XSharedPreferences 读到本模块的设置 -->
+        <meta-data android:name="xposedsharedprefs" android:value="true" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:label="红果净化">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
