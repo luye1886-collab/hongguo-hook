@@ -10,8 +10,13 @@
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="红果免费短剧：去广告 + 会员/锁集本地放行（本地测试用）" />
         <meta-data android:name="xposedminversion" android:value="82" />
-        <!-- 让被 hook 的进程能用 XSharedPreferences 读到本模块的设置 -->
-        <meta-data android:name="xposedsharedprefs" android:value="true" />
+        <!--
+            Phase 2A · 阶段A：移除 xposedsharedprefs
+            原因：声明该 flag 后 LSPosed 会 hook 模块 App 的 SharedPreferences
+            （日志实证 New modules detected, hook preferences: pkg=com.fujiang.hongguo），
+            在当前 LSPosed 2.2.1 + Android 16 组合下，该 hook 使 prefs 文件不落盘。
+            本阶段先验证"移除后写入是否恢复"；跨进程读取改造放到阶段 B（Provider）。
+        -->
 
         <activity
             android:name=".SettingsActivity"
