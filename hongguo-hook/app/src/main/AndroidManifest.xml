@@ -18,6 +18,18 @@
             本阶段先验证"移除后写入是否恢复"；跨进程读取改造放到阶段 B（Provider）。
         -->
 
+        <!--
+            Phase 2A · 阶段B：只读配置 Provider
+            - 不使用 signature 权限（双方签名不同，目标 App 拿不到该权限）
+            - 身份校验放在代码里：Binder.getCallingUid() → getPackagesForUid → 仅允许 com.phoenix.read
+            - 只实现 query()，insert/update/delete 一律抛异常
+        -->
+        <provider
+            android:name=".ConfigProvider"
+            android:authorities="com.fujiang.hongguo.hgconfig"
+            android:exported="true"
+            android:enabled="true" />
+
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
