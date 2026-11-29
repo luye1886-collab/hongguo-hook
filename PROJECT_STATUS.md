@@ -1,5 +1,22 @@
 # PROJECT_STATUS · 红果「破甲版」模块现状审计
 
+> ⚠️ **本文档以下内容为 2026-11-30 早前审计快照，部分描述已过时（如 hongguo-hook.apk、v2.5 为当前版本）。**
+> 最新状态见本节「清理后状态」。
+
+## 0. 清理后状态（2026-11-30 19:1x）
+
+- 仓库只保留 **3 个可运行版本**：
+  - `artifacts/hongguo-hook-v2.5-baseline.apk` —— 治理前基线（可回滚锚点，签名与后续一致）
+  - `artifacts/hongguo-hook-v2.7a-phaseA.apk` —— **功能最稳**：配置写入已修复、读取回退默认全开，商城隐藏/VIP 实测有效
+  - `artifacts/hongguo-hook-v2.9-ui.apk` —— **最新**：新图标 + 新界面；配置链路为 v2.8c 的 Provider 方案（受"模块 App 前台窗口"限制）
+- 已移除：v2.6 / v2.8b / v2.8c / device-installed-v16 / 工程根 `hongguo-hook.apk`（重复副本）、`ipc-test/` 验证工程
+- 阶段报告统一归档到 `docs/`
+- 分支收敛为 `main` 单条；历史全部保留在提交链中
+- 备份：`/sdcard/Download/repo-archive-20261129/`（git bundle + 被移除文件 tar）
+- 设备现状：安装 v2.8c（20）；建议升级到 v2.9 或回退 v2.7a
+
+---
+
 - 审计日期：2026-11-30
 - 审计范围：`/root/破甲版/hongguo-hook/` 全部源码、构建脚本、工具、文档、历史 APK 产物、设备运行日志
 - 审计性质：**只读审计**。本轮未修改任何业务代码、未删除历史代码、未覆盖任何 APK、未新增任何绕过/伪造逻辑

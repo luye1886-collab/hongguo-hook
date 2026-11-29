@@ -1,2 +1,0 @@
-src/com/fujiang/ipctest/PingService.java
-src/com/fujiang/ipctest/MainHook.java

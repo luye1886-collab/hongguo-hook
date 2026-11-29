@@ -1,4 +1,0 @@
-build/classes/com/fujiang/ipctest/PingService.class
-build/classes/com/fujiang/ipctest/MainHook$1.class
-build/classes/com/fujiang/ipctest/MainHook$2.class
-build/classes/com/fujiang/ipctest/MainHook.class
