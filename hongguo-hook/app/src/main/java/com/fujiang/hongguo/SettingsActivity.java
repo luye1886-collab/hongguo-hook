@@ -48,16 +48,16 @@ public class SettingsActivity extends Activity {
     private TextView statusBody;
     private boolean rollingBack = false;
 
-    /** key, 标题, 说明, 所属分组 */
+    /** key, 标题, 所属分组（不再显示副标题） */
     private static final String[][] ITEMS = {
-            {Cfg.K_MASTER, "总开关", "关闭后下面所有组都不生效", "core"},
-            {Cfg.K_VIP,    "会员 / 锁集相关组", "仅安装对应 Hook 组", "core"},
-            {Cfg.K_TAB,    "底部 Tab 净化", "移除「商城 / 福利」入口（当前唯一实测生效项）", "core"},
-            {Cfg.K_AD,     "播放器广告组", "暂停页 / 片尾 / 贴片图标 / 漫改贴片", "ad"},
-            {Cfg.K_SPLASH, "开屏广告组", "finish OpeningScreenADActivity", "ad"},
-            {Cfg.K_LABEL,  "广告角标折叠（实验）", "按文字 + 字号识别角标并折叠卡片，可能误伤", "ad"},
-            {Cfg.K_SDK,    "广告 SDK 兜底（实验）", "吞掉 load*/show*；本版本无内嵌 SDK 时无效果", "ad"},
-            {Cfg.K_LOG,    "详细日志", "向 XposedBridge 输出每一步结果（诊断用）", "debug"},
+            {Cfg.K_MASTER, "总开关", "core"},
+            {Cfg.K_VIP,    "会员 / 锁集相关组", "core"},
+            {Cfg.K_TAB,    "底部 Tab 净化", "core"},
+            {Cfg.K_AD,     "播放器广告组", "ad"},
+            {Cfg.K_SPLASH, "开屏广告组", "ad"},
+            {Cfg.K_LABEL,  "广告角标折叠（实验）", "ad"},
+            {Cfg.K_SDK,    "广告 SDK 兜底（实验）", "ad"},
+            {Cfg.K_LOG,    "详细日志", "debug"},
     };
 
     @Override
@@ -210,9 +210,9 @@ public class SettingsActivity extends Activity {
 
         boolean first = true;
         for (String[] it : ITEMS) {
-            if (!group.equals(it[3])) continue;
+            if (!group.equals(it[2])) continue;
             if (!first) card.addView(divider());
-            card.addView(buildRow(it[0], it[1], it[2]));
+            card.addView(buildRow(it[0], it[1]));
             first = false;
         }
         return withBottomMargin(card, dp(2));
@@ -228,11 +228,11 @@ public class SettingsActivity extends Activity {
         return v;
     }
 
-    private View buildRow(final String key, String name, String desc) {
+    private View buildRow(final String key, String name) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(13), dp(14), dp(13));
+        row.setPadding(dp(18), dp(15), dp(14), dp(15));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -244,13 +244,6 @@ public class SettingsActivity extends Activity {
         t.setTextSize(15);
         t.setTextColor(TEXT);
         texts.addView(t);
-
-        TextView d = new TextView(this);
-        d.setText(desc);
-        d.setTextSize(11.5f);
-        d.setTextColor(SUB);
-        d.setPadding(0, dp(2), dp(8), 0);
-        texts.addView(d);
 
         final Switch sw = new Switch(this);
         sw.setChecked(Boolean.TRUE.equals(current.get(key)));
