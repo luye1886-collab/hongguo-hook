@@ -302,14 +302,41 @@ public class SettingsActivity extends Activity {
     /* ---------------- 底部 ---------------- */
 
     private View buildFooter() {
-        TextView tip = new TextView(this);
-        tip.setText("修改开关后，请强制停止红果并重新打开才会生效。\n"
-                + "配置不可用时模块自动进入安全模式（不安装任何 Hook）。");
-        tip.setTextSize(11);
-        tip.setTextColor(SUB);
-        tip.setLineSpacing(dp(2), 1f);
-        tip.setPadding(dp(4), dp(18), dp(4), 0);
-        return tip;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(CARD);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), LINE);
+        card.setBackground(bg);
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
+
+        TextView title = new TextView(this);
+        title.setText("说明");
+        title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(TEXT);
+        card.addView(title);
+
+        TextView body = new TextView(this);
+        body.setText(
+                "· 总开关：关闭后下面所有组都不安装，红果回到原样\n"
+              + "· 会员 / 锁集相关组：只接管本机显示与判断，不改服务端权益\n"
+              + "· 底部 Tab 净化：移除「商城 / 福利」入口\n"
+              + "· 播放器广告组：暂停页、片尾、贴片图标、漫改贴片\n"
+              + "· 开屏广告组：跳过开屏广告页\n"
+              + "· 广告角标折叠：按文字与字号识别角标，可能误伤正常卡片\n"
+              + "· 广告 SDK 兜底：吞掉 load* / show* 调用，无 SDK 时无效果\n"
+              + "· 详细日志：把每一步结果写进 XposedBridge 日志\n\n"
+              + "生效方式：改完开关后强制停止红果，再重新打开。\n"
+              + "安全模式：配置读不到或超时，模块自动不安装任何 Hook。");
+        body.setTextSize(11.5f);
+        body.setTextColor(SUB);
+        body.setLineSpacing(dp(3), 1f);
+        body.setPadding(0, dp(8), 0, 0);
+        card.addView(body);
+
+        return withBottomMargin(card, dp(2));
     }
 
     /* ---------------- 工具 ---------------- */
