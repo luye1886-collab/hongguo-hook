@@ -12,6 +12,8 @@
     <application
         android:allowBackup="false"
         android:label="红果净化"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true">
 
         <!-- ===== Xposed 模块声明（LSPosed 靠这三条认出这是个模块） ===== -->

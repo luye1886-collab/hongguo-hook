@@ -77,10 +77,13 @@ java -cp "$D8_JAR" com.android.tools.r8.D8 \
 echo "[3/6] aapt 打包（manifest 现场补 package 属性 + assets）"
 sed "s|<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">|<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$PKG_NAME\" android:versionCode=\"$VERSION_CODE\" android:versionName=\"$VERSION_NAME\">|" \
     app/src/main/AndroidManifest.xml > "$BUILD/AndroidManifest.xml"
+RES_ARG=""
+[ -d app/src/main/res ] && RES_ARG="-S app/src/main/res"
 aapt package -f \
     -M "$BUILD/AndroidManifest.xml" \
     -I "$ANDROID_JAR" \
     -A app/src/main/assets \
+    $RES_ARG \
     --min-sdk-version 26 --target-sdk-version 34 \
     -F "$OUT/unsigned.apk"
 
