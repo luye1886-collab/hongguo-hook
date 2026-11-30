@@ -69,6 +69,7 @@ public class SettingsActivity extends Activity {
             Log.i(TAG, "初始化默认配置（全 false）结果=" + ok + " 文件=" + ConfigStore.fileInfo(this));
             current = ConfigStore.load(this);
         }
+        ConfigStore.pushToTarget(this);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
@@ -265,12 +266,17 @@ public class SettingsActivity extends Activity {
                 current = ConfigStore.load(SettingsActivity.this);
                 boolean persisted = Boolean.TRUE.equals(current.get(key));
                 boolean consistent = (persisted == checked);
-                String msg = key + "=" + checked + " 保存=" + ok
-                        + " 持久值=" + persisted + " 一致=" + consistent;
+                boolean pushed = consistent && ConfigStore.pushToTarget(SettingsActivity.this);
+                String msg = key + "=" + checked + " 保存=" + (ok && consistent)
+                        + " 写入红果=" + pushed;
 
                 refreshStatus(msg);
                 if (statusBody != null) statusBody.setTextColor(ok && consistent ? OK : BAD);
 
+                if (!pushed) {
+                    Toast.makeText(SettingsActivity.this,
+                            "已保存，但写入红果失败（需要 root 授权）", Toast.LENGTH_LONG).show();
+                }
                 if (!ok || !consistent) {
                     Toast.makeText(SettingsActivity.this,
                             "保存失败：" + (ok ? "回读不一致" : "写入失败，已回滚"),

@@ -6,6 +6,9 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.SystemClock;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -50,6 +53,7 @@ public final class Cfg {
     public static final String R_EXCEPTION = "PROVIDER_EXCEPTION";
     public static final String R_PARSE_ERROR = "CONFIG_PARSE_ERROR";
     public static final String R_NOT_STARTED = "NOT_STARTED";
+    public static final String R_LOCAL = "LOCAL_SUCCESS";
 
     private static final Map<String, Boolean> VALS = new LinkedHashMap<>();
     private static volatile boolean loaded = false;
@@ -75,8 +79,8 @@ public final class Cfg {
 
     public static boolean load(Context ctx, String procName) {
         long t0 = SystemClock.elapsedRealtime();
-        String result;
-        String src;
+        String result = R_NOT_STARTED;
+        String src = "unavailable";
         String detail = "";
         boolean allowed = false;
         String json = null;
@@ -88,6 +92,20 @@ public final class Cfg {
             result = R_REJECTED;
             detail = "context=null";
         } else {
+            // 1) 优先读目标私有目录里的副本（root 推送，目标自己读 → 不依赖模块 App 存活）
+            json = readLocalFile();
+            if (json != null && !json.trim().isEmpty()) {
+                src = "localfile";
+                result = R_LOCAL;
+                detail = "len=" + json.length();
+            } else {
+                json = null;
+                detail = "localfile-miss";
+            }
+        }
+
+        // 2) 没有本地副本时退回 Provider
+        if (ctx != null && json == null) {
             final Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
             Future<String> f = null;
             try {
@@ -100,7 +118,6 @@ public final class Cfg {
                 json = f.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
                 src = "provider";
                 if (json == null) {
-                    // Cursor 为 null：Provider 判定未授权 / provider 不存在 / 查询返回 null
                     result = R_REJECTED;
                     detail = "cursor=null";
                 } else if (json.trim().isEmpty()) {
@@ -111,7 +128,7 @@ public final class Cfg {
                     detail = "len=" + json.length();
                 }
             } catch (java.util.concurrent.TimeoutException te) {
-                if (f != null) f.cancel(true);   // 取消，避免迟到任务
+                if (f != null) f.cancel(true);
                 src = "timeout";
                 result = R_TIMEOUT;
                 detail = "timeout=" + TIMEOUT_MS + "ms";
@@ -128,8 +145,8 @@ public final class Cfg {
             }
         }
 
-        // 解析 JSON（仅在拿到内容时）
-        if (R_SUCCESS.equals(result) && json != null) {
+        // 3) 解析
+        if ((R_LOCAL.equals(result) || R_SUCCESS.equals(result)) && json != null) {
             try {
                 Map<String, Boolean> parsed = ConfigStore.parse(json);
                 VALS.clear();
@@ -144,6 +161,7 @@ public final class Cfg {
                 allowed = false;
             }
         } else {
+            loaded = false;
             allowed = false;
         }
 
@@ -157,7 +175,6 @@ public final class Cfg {
             for (String k : ConfigStore.KEYS) VALS.put(k, Boolean.FALSE);
         }
 
-        // 统一诊断行：Log.w 不受 log 开关控制，配置失败时也一定输出
         Log.w("CONFIG: process=" + procName
                 + " source=" + source
                 + " result=" + lastResult
@@ -165,12 +182,25 @@ public final class Cfg {
                 + " hookAllowed=" + allowed
                 + (detail.isEmpty() ? "" : " detail=" + detail));
 
-        // 附加一行：读取成功后顺便报告 master，便于确认"读到了但开关是关的"
         if (allowed) {
             Log.w("CONFIG_STATE: process=" + procName + " master=" + get(K_MASTER)
                     + " tab=" + get(K_TAB) + " vip=" + get(K_VIP));
         }
         return allowed;
+    }
+
+    /** 读目标 App 私有目录里的配置副本（同进程权限，读自己文件） */
+    private static String readLocalFile() {
+        File f = new File("/data/data/" + ConfigStore.TARGET_PKG + "/files/hg_cfg.json");
+        if (!f.exists()) return null;
+        try (FileInputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[(int) Math.min(f.length(), 64 * 1024)];
+            int n = in.read(buf);
+            if (n <= 0) return null;
+            return new String(buf, 0, n, StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static void reset(String src, String result, String detail) {

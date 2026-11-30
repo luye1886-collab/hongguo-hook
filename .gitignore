@@ -15,3 +15,6 @@ hongguo-hook/toolchain/*.jar
 
 # 签名密钥不入库（文件保留在磁盘与设备备份）
 hongguo-hook/keystore/*.keystore
+
+# 仓库根目录的大 APK（用户放入，不入库）
+/*.apk

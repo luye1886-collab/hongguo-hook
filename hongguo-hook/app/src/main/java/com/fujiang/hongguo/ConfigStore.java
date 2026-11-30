@@ -121,6 +121,50 @@ public final class ConfigStore {
         return ok;
     }
 
+    /** 目标 App 包名（配置副本写入它的私有目录，目标进程自己读，不依赖模块 App 存活） */
+    public static final String TARGET_PKG = "com.phoenix.read";
+
+    /** 目标侧配置文件路径 */
+    public static File targetFile() {
+        return new File("/data/data/" + TARGET_PKG + "/files/hg_cfg.json");
+    }
+
+    /**
+     * 用 root 把配置副本推送到目标 App 私有目录，并改成目标 uid 所有。
+     * 需要 KernelSU/SuperSU 授权（首次会弹窗）。
+     * 失败只返回 false，不影响本地配置。
+     */
+    public static boolean pushToTarget(Context c) {
+        String json = readRaw(c);
+        if (json == null || json.trim().isEmpty()) {
+            Log.w(TAG, "PUSH 跳过：本地配置为空");
+            return false;
+        }
+        int uid;
+        try {
+            uid = c.getPackageManager().getApplicationInfo(TARGET_PKG, 0).uid;
+        } catch (Throwable t) {
+            Log.w(TAG, "PUSH 失败：拿不到目标 uid " + t.getClass().getSimpleName());
+            return false;
+        }
+        File src = file(c);
+        String dst = targetFile().getAbsolutePath();
+        String cmd = "mkdir -p /data/data/" + TARGET_PKG + "/files"
+                + " && cat '" + src.getAbsolutePath() + "' > '" + dst + "'"
+                + " && chown " + uid + ":" + uid + " '" + dst + "'"
+                + " && chmod 600 '" + dst + "'";
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+            int code = p.waitFor();
+            boolean ok = (code == 0);
+            Log.w(TAG, "PUSH 目标配置 uid=" + uid + " exit=" + code + " ok=" + ok + " dst=" + dst);
+            return ok;
+        } catch (Throwable t) {
+            Log.w(TAG, "PUSH 异常 " + t.getClass().getSimpleName() + ":" + t.getMessage());
+            return false;
+        }
+    }
+
     public static String fileInfo(Context c) {
         try {
             File f = file(c);
